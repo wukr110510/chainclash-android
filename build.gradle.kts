@@ -191,7 +191,9 @@ subprojects {
             splits {
                 abi {
                     val arm64Only = (project.findProperty("chainclash.arm64Only") as? String)?.toBoolean() == true
-                    isEnable = true
+                    // AGP rejects splits that duplicate ndk abiFilters;
+                    // arm64-only builds rely on ndk abiFilters alone.
+                    isEnable = !arm64Only
                     isUniversalApk = !arm64Only
                     reset()
                     if (arm64Only) include("arm64-v8a")
