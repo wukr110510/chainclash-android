@@ -86,7 +86,7 @@ jobs:
       - name: Collect APK and checksums
         run: |
           mkdir -p dist
-          APK=$(ls app/build/outputs/apk/meta/release/*arm64-v8a*release.apk | head -1)
+          APK=$(ls app/build/outputs/apk/meta/release/*.apk | head -1)
           echo "Built APK: $APK"
           cp "$APK" dist/ChainClash-1.0.0-arm64.apk
           cd dist && sha256sum ChainClash-1.0.0-arm64.apk > SHA256SUMS && cat SHA256SUMS
