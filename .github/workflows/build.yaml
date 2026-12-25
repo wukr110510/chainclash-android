@@ -1,0 +1,107 @@
+name: Build ChainClash
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Free disk space (keep swap and host compiler)
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost
+          df -h /
+
+      - name: Checkout Repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Checkout submodules
+        run: git submodule update --init --recursive --force
+
+      - name: Setup Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: "temurin"
+          java-version: 21
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Setup Go
+        uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c
+        with:
+          go-download-base-url: 'https://github.com/MetaCubeX/go/releases/download/build'
+          go-version: '1.26'
+
+      - name: Apply Patches
+        run: |
+          cd $(go env GOROOT)
+          for p in $GITHUB_WORKSPACE/.github/patch/*.patch; do patch --verbose -p 1 < "$p"; done
+
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ runner.os }}-go-${{ hashFiles('**/go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-go-
+
+      - name: Update CA
+        run: |
+          sudo apt-get update && sudo apt-get install -y ca-certificates
+          sudo update-ca-certificates
+          cp -f /etc/ssl/certs/ca-certificates.crt core/src/foss/golang/clash/component/ca/ca-certificates.crt
+
+      - name: Signing properties from secrets
+        env:
+          KEYSTORE_BASE64: ${{ secrets.CHAINCLASH_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.CHAINCLASH_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.CHAINCLASH_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.CHAINCLASH_KEY_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > release.p12
+          {
+            echo "keystore.file=release.p12"
+            echo "keystore.type=PKCS12"
+            echo "keystore.password=$STORE_PASSWORD"
+            echo "key.alias=$KEY_ALIAS"
+            echo "key.password=$KEY_PASSWORD"
+          } > signing.properties
+
+      - name: Unit tests (chain config transformer)
+        run: ./gradlew --no-daemon :service:testMetaDebugUnitTest -Pchainclash.arm64Only=true
+
+      - name: Release Build (arm64)
+        run: ./gradlew --no-daemon app:assembleMetaRelease -Pchainclash.arm64Only=true
+
+      - name: Collect APK and checksums
+        run: |
+          mkdir -p dist
+          APK=$(ls app/build/outputs/apk/meta/release/*arm64-v8a*release.apk | head -1)
+          echo "Built APK: $APK"
+          cp "$APK" dist/ChainClash-1.0.0-arm64.apk
+          cd dist && sha256sum ChainClash-1.0.0-arm64.apk > SHA256SUMS && cat SHA256SUMS
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: chainclash-1.0.0-arm64
+          path: dist/
+
+      - name: Publish Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v3
+        with:
+          files: |
+            dist/ChainClash-1.0.0-arm64.apk
+            dist/SHA256SUMS
+          generate_release_notes: true

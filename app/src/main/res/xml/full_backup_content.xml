@@ -15,4 +15,9 @@
     <include
         domain="file"
         path="clash/override.json" />
+    <!-- ChainClash: service preferences may hold manual chain-exit
+         credentials; keep them on-device only. -->
+    <exclude
+        domain="sharedpref"
+        path="service.xml" />
 </full-backup-content>

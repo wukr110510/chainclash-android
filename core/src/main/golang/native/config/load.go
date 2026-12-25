@@ -14,6 +14,11 @@ import (
 	"github.com/metacubex/mihomo/log"
 )
 
+func fileExists(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && !info.IsDir()
+}
+
 func logDns(cfg *config.RawConfig) {
 	bytes, err := yaml.Marshal(&cfg.DNS)
 	if err != nil {
@@ -30,7 +35,13 @@ func logDns(cfg *config.RawConfig) {
 }
 
 func UnmarshalAndPatch(profilePath string) (*config.RawConfig, error) {
+	// ChainClash: prefer the derived chain-proxy config when present.
+	// It lives in the same profile directory, so relative
+	// proxy-provider paths resolve exactly as with config.yaml.
 	configPath := P.Join(profilePath, "config.yaml")
+	if chainPath := P.Join(profilePath, "config.chain.yaml"); fileExists(chainPath) {
+		configPath = chainPath
+	}
 
 	configData, err := os.ReadFile(configPath)
 	if err != nil {

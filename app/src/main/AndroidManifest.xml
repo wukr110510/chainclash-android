@@ -173,6 +173,11 @@
             android:exported="false"
             android:label="@string/meta_features" />
         <activity
+            android:name=".ChainProxyActivity"
+            android:configChanges="uiMode"
+            android:exported="false"
+            android:label="@string/chain_proxy" />
+        <activity
             android:name=".AccessControlActivity"
             android:configChanges="uiMode"
             android:exported="false"

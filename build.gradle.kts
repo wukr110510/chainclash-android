@@ -47,7 +47,7 @@ subprojects {
         defaultConfig {
             if (isApp) {
                 val customApplicationId = queryConfigProperty("custom.application.id") as? String?
-                applicationId = customApplicationId.takeIf { it?.isNotBlank() == true } ?: "com.github.metacubex.clash"
+                applicationId = customApplicationId.takeIf { it?.isNotBlank() == true } ?: "io.github.wukr110510.chainclash"
             }
 
             project.name.let { name ->
@@ -58,26 +58,30 @@ subprojects {
             minSdk = 21
             targetSdk = 35
 
-            versionName = "2.11.39"
-            versionCode = 211039
+            versionName = "1.0.0"
+            versionCode = 10000
 
             resValue("string", "release_name", "v$versionName")
             resValue("integer", "release_code", "$versionCode")
 
+            val arm64Only = (project.findProperty("chainclash.arm64Only") as? String)?.toBoolean() == true
+            val abis = if (arm64Only) listOf("arm64-v8a")
+            else listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+
             ndk {
-                abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+                abiFilters += abis
             }
 
             externalNativeBuild {
                 cmake {
-                    abiFilters("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+                    abiFilters(*abis.toTypedArray())
                 }
             }
 
             if (!isApp) {
                 consumerProguardFiles("consumer-rules.pro")
             } else {
-                setProperty("archivesBaseName", "cmfa-$versionName")
+                setProperty("archivesBaseName", "chainclash-$versionName")
             }
         }
 
@@ -96,7 +100,7 @@ subprojects {
         productFlavors {
             flavorDimensions("feature")
 
-            val removeSuffix = (queryConfigProperty("remove.suffix") as? String)?.toBoolean() == true
+            val removeSuffix = (queryConfigProperty("remove.suffix") as? String)?.toBoolean() ?: true
 
             create("alpha") {
                 isDefault = true
@@ -151,10 +155,11 @@ subprojects {
                         keystore.inputStream().use(this::load)
                     }
 
-                    storeFile = rootProject.file("release.keystore")
+                    storeFile = rootProject.file(prop.getProperty("keystore.file") ?: "release.keystore")
                     storePassword = prop.getProperty("keystore.password")!!
                     keyAlias = prop.getProperty("key.alias")!!
                     keyPassword = prop.getProperty("key.password")!!
+                    prop.getProperty("keystore.type")?.let { storeType = it }
                 }
             }
         }
@@ -185,10 +190,12 @@ subprojects {
 
             splits {
                 abi {
+                    val arm64Only = (project.findProperty("chainclash.arm64Only") as? String)?.toBoolean() == true
                     isEnable = true
-                    isUniversalApk = true
+                    isUniversalApk = !arm64Only
                     reset()
-                    include("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+                    if (arm64Only) include("arm64-v8a")
+                    else include("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
                 }
             }
         }
